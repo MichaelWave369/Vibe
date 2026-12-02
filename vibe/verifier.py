@@ -25,6 +25,7 @@ from .agent_bridge import (
     annotate_agent_bridges,
 )
 from .equivalence import CorrespondenceEntry, analyze_intent_equivalence
+from .generator_rust import generate_rust, rust_support_error
 from .delegation import (
     annotate_delegation,
     delegation_issues_to_obligation_rows,
@@ -652,7 +653,7 @@ def _compute_metrics(ir: IR, generated_code: str) -> _MetricSnapshot:
     deterministic_score = 1.0 if ("sort(" in lower_code or "sorted(" in lower_code) else 0.8
     readability_score = (
         1.0
-        if "\n" in generated_code and ("def " in generated_code or "export function" in generated_code)
+        if "\n" in generated_code and ("def " in generated_code or "export function" in generated_code or (ir.emit_target == "rust" and "pub fn " in generated_code))
         else 0.85
     )
     preserve_score = 1.0 if ir.preserve_rules else 0.9
@@ -1267,6 +1268,19 @@ def _build_result(
         + sigil_obligations
     )
 
+    if ir.emit_target.lower() == "rust":
+        error = rust_support_error(ir)
+        exact = error is None and generated_code == generate_rust(ir)
+        all_obligations.append(VerificationObligation(
+            obligation_id="rust.r01.exact_identity",
+            category="target",
+            description="Rust R0.1 artifact must match the supported identity contract exactly",
+            source_location=None,
+            status="satisfied" if exact else "violated",
+            evidence=error or ("canonical artifact matched" if exact else "artifact differs from canonical Rust emission"),
+            critical=True,
+        ))
+
     counts = _compute_obligation_counts(all_obligations)
     critical_unknown = any(o.status == "unknown" and o.critical for o in all_obligations)
     critical_violation = any(o.status == "violated" and o.critical for o in all_obligations)
@@ -1502,7 +1516,7 @@ def verify(
         measurement_safe_ratio=metrics.measurement_safe_ratio,
         lower_code=generated_code.lower(),
         readability_score=1.0
-        if "\n" in generated_code and ("def " in generated_code or "export function" in generated_code)
+        if "\n" in generated_code and ("def " in generated_code or "export function" in generated_code or (ir.emit_target == "rust" and "pub fn " in generated_code))
         else 0.85,
         epsilon_post=metrics.epsilon_post,
         measurement_ratio=metrics.measurement_ratio,

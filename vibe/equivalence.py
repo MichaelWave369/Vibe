@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 import re
 
 from .ir import IR
+from .generator_rust import rust_function_name
 
 CorrespondenceStatus = str
 
@@ -69,6 +70,15 @@ def introspect_emitted_artifact(target: str, code: str) -> EmittedArtifact:
         constants = re.findall(r"^([A-Z_][A-Z0-9_]*)\s*=", code, re.M)
         return EmittedArtifact(target=target, function_names=function_names, function_params=params, exports=list(function_names), constants=constants)
 
+    if target == "rust":
+        matches = list(re.finditer(r"^pub fn\s+([a-zA-Z_][a-zA-Z0-9_]*)\(([^)]*)\)", code, re.M))
+        names = [m.group(1) for m in matches]
+        params = {
+            m.group(1): [p.split(":", 1)[0].strip() for p in m.group(2).split(",") if p.strip()]
+            for m in matches
+        }
+        return EmittedArtifact(target=target, function_names=names, function_params=params, exports=names)
+
     if target == "typescript":
         fn_matches = list(re.finditer(r"export\s+function\s+([a-zA-Z_][a-zA-Z0-9_]*)\(([^)]*)\)", code))
         function_names = [m.group(1) for m in fn_matches]
@@ -92,7 +102,7 @@ def analyze_intent_equivalence(ir: IR, code: str) -> EquivalenceSummary:
         f"Target-aware analysis: {target}",
     ]
 
-    expected_fn = _snake_name(ir.intent_name) if target == "python" else _camel_name(ir.intent_name)
+    expected_fn = rust_function_name(ir.intent_name) if target == "rust" else (_snake_name(ir.intent_name) if target == "python" else _camel_name(ir.intent_name))
     if expected_fn in artifact.function_names:
         rows.append(CorrespondenceEntry("intent", f"intent.name:{ir.intent_name}", expected_fn, "matched", "low", "function name mapped", target))
     else:

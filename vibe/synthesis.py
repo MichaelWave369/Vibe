@@ -65,6 +65,9 @@ def generate_candidates(ir: IR, candidate_count: int) -> list[CandidateImplement
     base_code, backend = emit_code(ir)
     target = backend.target
 
+    if target == "rust":
+        return [CandidateImplementation("candidate.1", "standard", target, base_code)]
+
     if target == "python":
         strategy_defs = [
             ("standard", lambda c: c),

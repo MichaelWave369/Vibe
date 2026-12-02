@@ -1,0 +1,12 @@
+intent NativeIdentity:
+  goal: "Return inputs unchanged."
+  inputs:
+    amount: number
+    label: string
+    ready: boolean
+  outputs:
+    amount: number
+    label: string
+    ready: boolean
+
+emit rust
