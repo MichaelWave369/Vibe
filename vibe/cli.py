@@ -108,6 +108,7 @@ from .refinement import (
 from .report import render_report, render_report_json
 from .verification_flow import prepare_verification_input
 from .rust_project import export_cargo
+from .native_contract import export_native_contract
 from .snapshot_store import SnapshotResolutionError, default_snapshot_store, resolve_snapshot, snapshot_put
 from .merge_verify import (
     merge_verify_payload,
@@ -1928,6 +1929,10 @@ def build_parser() -> argparse.ArgumentParser:
     cp.add_argument("--refine", action="store_true", help="Enable deterministic bridge-gated refinement loop")
     cp.add_argument("--max-iters", type=int, default=3, help="Maximum refinement iterations when --refine is enabled")
 
+    native = sub.add_parser("native-contract", help="Export a verified identity projection for independent Rust checking")
+    native.add_argument("path", type=Path)
+    native.add_argument("--out", type=Path, required=True, help="New contract file (must not exist)")
+
     cargo = sub.add_parser("cargo-export", help="Export a verified bounded Rust intent as a fresh Cargo library")
     cargo.add_argument("path", type=Path)
     cargo.add_argument("--out", type=Path, required=True, help="New directory (must not exist)")
@@ -2268,6 +2273,17 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+
+    if args.command == "native-contract":
+        try:
+            payload = export_native_contract(args.path)
+            with args.out.open("xb") as stream:
+                stream.write(payload.encode("utf-8"))
+        except (OSError, ValueError, ParseError) as exc:
+            print(f"native contract failed: {exc}")
+            return 1
+        print(f"exported native contract: {args.out}")
+        return 0
 
     if args.command == "cargo-export":
         try:
