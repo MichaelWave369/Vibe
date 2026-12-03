@@ -60,6 +60,26 @@ vibec compile vibe/examples/native_identity_rust.vibe --no-cache
 rustc --edition=2021 --crate-type lib vibe/examples/native_identity_rust.rs
 ```
 
+### Vibe Native R0.2: Cargo export
+
+Export the same bounded identity contracts as dependency-free Rust libraries:
+
+```bash
+vibec cargo-export vibe/examples/native_identity_rust.vibe --out native-project
+cd native-project
+cargo build --offline --locked
+cargo test --offline --locked
+```
+
+The output directory must be new and its parent must exist. Export re-verifies the
+effective intent before writing; existing destinations are never overwritten.
+The bundle includes the exact Rust library, Cargo manifest and lockfile, generated
+identity integration tests, effective source, preservation proof and a SHA-256
+inventory. The proof and inventory do not certify native execution; execute Cargo
+tests separately. The current backend still supports identity contracts only.
+No dependencies, automatic Cargo invocation, arbitrary Rust generation, or
+PhiOS integration are introduced by export.
+
 ## Quickstart
 
 ```bash
