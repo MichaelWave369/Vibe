@@ -9,6 +9,7 @@ from .generator_compliance_report import generate_compliance_report
 from .generator_julia import generate_julia
 from .generator_nextflow import generate_nextflow
 from .generator_python import generate_python
+from .generator_rust import generate_rust
 from .generator_snakemake import generate_snakemake
 from .generator_systemverilog import generate_systemverilog
 from .generator_typescript import generate_typescript
@@ -32,6 +33,14 @@ class PythonEmitter(EmitterBackend):
 
     def emit(self, ir: IR) -> str:
         return generate_python(ir)
+
+
+class RustEmitter(EmitterBackend):
+    def __init__(self) -> None:
+        super().__init__(target="rust", extension=".rs")
+
+    def emit(self, ir: IR) -> str:
+        return generate_rust(ir)
 
 
 class TypeScriptEmitter(EmitterBackend):
@@ -122,6 +131,7 @@ class StubEmitter(EmitterBackend):
 
 _BACKENDS = {
     "python": PythonEmitter(),
+    "rust": RustEmitter(),
     "typescript": TypeScriptEmitter(),
     "web": WebEmitter(),
     "julia": JuliaEmitter(),

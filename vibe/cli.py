@@ -209,6 +209,13 @@ def _compile(
         print(f"emitted: {out_path}")
         return 0
 
+    if ir.emit_target == "rust":
+        # Reverify every Rust artifact; do not trust a stale cache or mutate the canonical template.
+        no_cache = True
+        if refine or with_tests:
+            print("rust R0.1 does not support --refine or --with-tests yet")
+            return 2
+
     if clean_cache:
         clear_cache(path)
 
@@ -314,9 +321,9 @@ def _compile(
     assert selected_candidate is not None
     result = selected_eval.result
     result.package_context = dict(pkg_ctx)
-    result.candidate_count = candidate_count
+    result.candidate_count = len(candidates)
     result.winning_candidate_id = selected_eval.candidate_id
-    result.synthesized_winner = candidate_count > 1
+    result.synthesized_winner = len(candidates) > 1
     result.ranking_basis = ranking_formula_description()
     result.candidate_summaries = [
         {

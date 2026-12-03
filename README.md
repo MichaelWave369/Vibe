@@ -46,6 +46,20 @@ This is still a prototype compiler with bounded slices, not complete language co
 
 ---
 
+## Vibe Native R0.1 (Rust target)
+
+The first native backend supports only the explicit goal `Return inputs unchanged.`
+with identically named and typed input/output fields (`number` → `f64`, `boolean` → `bool`, `string` → owned `String`).
+Outputs are returned in declared order. This is dependency-free safe Rust library source, not arbitrary intent synthesis.
+Unsupported goals, custom preserve/constraint rules, and extended contracts are rejected by a critical verification obligation. Exact canonical emission is checked; existing bridge thresholds still apply.
+No Rust compiler rewrite, Cargo generation, automated Rust test generation, or PhiOS integration is claimed.
+The Rust CI witness compiles and executes generated source using `rustc --test`.
+
+```bash
+vibec compile vibe/examples/native_identity_rust.vibe --no-cache
+rustc --edition=2021 --crate-type lib vibe/examples/native_identity_rust.rs
+```
+
 ## Quickstart
 
 ```bash

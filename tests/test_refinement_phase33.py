@@ -21,6 +21,8 @@ def _result(*, passed: bool, code: str) -> VerificationResult:
         epsilon_pre=0.9,
         epsilon_post=0.9,
         measurement_ratio=1.0 if passed else 0.7,
+        epsilon_floor=0.02,
+        measurement_safe_ratio=0.85,
         q_persistence=1.0,
         q_spatial_consistency=1.0,
         q_cohesion=1.0,

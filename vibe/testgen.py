@@ -46,6 +46,9 @@ def generate_intent_guided_tests(
     target = ir.emit_target.lower()
     suite = GeneratedTestSuite()
     suite.notes.append("Generated tests are intent-guided confidence surfaces, not formal proof.")
+    if target == "rust":
+        suite.notes.append("Rust R0.1 automatic test generation is unsupported; use the native CI witnesses.")
+        return suite
 
     params_py = ", ".join(f"{k}={_dummy_value(v, 'python')}" for k, v in ir.inputs.items())
     params_ts = ", ".join(_dummy_value(v, "typescript") for _, v in ir.inputs.items())
