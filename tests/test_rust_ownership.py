@@ -39,7 +39,8 @@ def test_ownership_projection_and_exact_gate():
 
 
 @pytest.mark.parametrize("source", [
-    SOURCE.replace("    right: borrowed_string\n    ready", "    right: string\n    ready"),
+    pytest.param(SOURCE.replace("  outputs:\n    right: borrowed_string", "  outputs:\n    right: string"), id="borrow-to-owned"),
+    pytest.param(SOURCE.replace("    owned: string\n\nemit", "    owned: borrowed_string\n\nemit"), id="owned-to-borrow"),
     SOURCE.replace("borrowed_string", "mutable_string"),
     SOURCE.replace("    left: borrowed_string\n    owned: string\n\nemit", "    other: borrowed_string\n    owned: string\n\nemit"),
     SOURCE.replace("emit rust", "emit python"),
@@ -47,6 +48,9 @@ def test_ownership_projection_and_exact_gate():
 ])
 def test_unsupported_borrow_contracts_are_blocked(tmp_path, source):
     ir = _ir(source)
+    # The two mismatch fixtures must actually differ across the interface.
+    if ir.emit_target == "rust" and "mutable_string" not in ir.inputs.values():
+        assert ir.inputs != ir.outputs
     code, _ = emit_code(ir)
     assert not verify(ir, code, use_calibration=False).passed
     spec = tmp_path / "rejected.vibe"
