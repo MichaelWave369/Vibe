@@ -107,6 +107,7 @@ from .refinement import (
 )
 from .report import render_report, render_report_json
 from .verification_flow import prepare_verification_input
+from .rust_project import export_cargo
 from .snapshot_store import SnapshotResolutionError, default_snapshot_store, resolve_snapshot, snapshot_put
 from .merge_verify import (
     merge_verify_payload,
@@ -1927,6 +1928,10 @@ def build_parser() -> argparse.ArgumentParser:
     cp.add_argument("--refine", action="store_true", help="Enable deterministic bridge-gated refinement loop")
     cp.add_argument("--max-iters", type=int, default=3, help="Maximum refinement iterations when --refine is enabled")
 
+    cargo = sub.add_parser("cargo-export", help="Export a verified bounded Rust intent as a fresh Cargo library")
+    cargo.add_argument("path", type=Path)
+    cargo.add_argument("--out", type=Path, required=True, help="New directory (must not exist)")
+
     ex = sub.add_parser("explain", help="Explain AST and IR")
     ex.add_argument("path", type=Path)
     ex.add_argument("--show-types", action="store_true", help="Show semantic type summary and issues")
@@ -2263,6 +2268,15 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+
+    if args.command == "cargo-export":
+        try:
+            files = export_cargo(args.path, args.out)
+        except (OSError, ValueError, ParseError) as exc:
+            print(f"cargo export failed: {exc}")
+            return 1
+        print(f"exported: {args.out} ({len(files)} files; native execution not yet attested)")
+        return 0
 
     if args.command == "compile":
         return _compile(
