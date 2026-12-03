@@ -80,6 +80,27 @@ tests separately. The current backend still supports identity contracts only.
 No dependencies, automatic Cargo invocation, arbitrary Rust generation, or
 PhiOS integration are introduced by export.
 
+### Vibe Native R0.3: ownership and shared borrowing
+
+Rust identity contracts now accept `borrowed_string` alongside owned `string`
+and scalar copy types. Each borrowed input receives its own explicit Rust
+lifetime, and the corresponding output retains that lifetime even when outputs
+are reordered. The typed ownership projection records copy/move/shared borrow
+and output origin, and is serialized for borrowed Rust contracts.
+
+```bash
+vibec cargo-export vibe/examples/native_borrow_rust.vibe --out borrow-project
+cd borrow-project
+cargo test --offline --locked
+```
+
+Only immutable shared string borrows in identity contracts are supported.
+No mutable borrows, general ownership inference, cross-call borrow checking,
+or arbitrary computations are claimed. The verifier rejects borrowed_string
+on other targets. CI exercises independent lifetimes and requires rustc to
+reject an escaping local borrow. Cargo proof metadata is not a native execution
+attestation.
+
 ## Quickstart
 
 ```bash

@@ -1,0 +1,14 @@
+intent NativeBorrow:
+  goal: "Return inputs unchanged."
+  inputs:
+    left: borrowed_string
+    owned: string
+    right: borrowed_string
+    ready: boolean
+  outputs:
+    right: borrowed_string
+    ready: boolean
+    left: borrowed_string
+    owned: string
+
+emit rust

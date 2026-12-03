@@ -298,6 +298,13 @@ class IR:
         return out
 
     @property
+    def rust_ownership(self):
+        """Typed, target-specific ownership projection; derived from SSA bindings."""
+        from .rust_ownership import lower_rust_ownership
+
+        return lower_rust_ownership(self)
+
+    @property
     def preserve_rules(self) -> list[tuple[str, str, str]]:
         rows: list[tuple[str, str, str]] = []
         for r in self.module.preserve_rules:
@@ -1140,4 +1147,8 @@ def serialize_ir(ir: IR) -> str:
         "delegation_issues": list(ir.module.delegation_issues),
         "runtime_monitor": dict(ir.module.runtime_monitor),
     }
+    if ir.emit_target == "rust" and "borrowed_string" in (*ir.inputs.values(), *ir.outputs.values()):
+        from dataclasses import asdict
+
+        payload["rust_ownership"] = asdict(ir.rust_ownership)
     return json.dumps(payload, indent=2, sort_keys=True)
