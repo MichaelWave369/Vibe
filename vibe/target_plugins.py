@@ -16,7 +16,7 @@ class TargetPlugin:
 
 
 _TARGETS: dict[str, TargetPlugin] = {
-    "rust": TargetPlugin("rust", ".rs", True, "general", "R0.1 bounded identity contracts only"),
+    "rust": TargetPlugin("rust", ".rs", True, "general", "R0.3 bounded identity contracts with shared borrowing"),
     "python": TargetPlugin("python", ".py", True, "general", "fully implemented"),
     "typescript": TargetPlugin("typescript", ".ts", True, "general", "fully implemented"),
     "vhdl": TargetPlugin("vhdl", ".vhd", True, "hardware", "phase-7.1 deterministic rtl emitter"),

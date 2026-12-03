@@ -20,6 +20,6 @@ jobs:
           rustc --version
           cargo --version
       - name: Native Rust contract and execution
-        run: python -m pytest tests/test_rust_native.py tests/test_rust_cargo.py -q
+        run: python -m pytest tests/test_rust_native.py tests/test_rust_cargo.py tests/test_rust_ownership.py -q
       - name: Regression suite
         run: python -m pytest -q

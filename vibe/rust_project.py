@@ -50,7 +50,7 @@ def _witness(ir: IR) -> str:
             else:
                 literal = f'String::from("field_{i}_\\u{{03a6}}")' if case == 0 else "String::new()"
             lines.append(f"    let input_{i} = {literal};")
-        args = ", ".join(f"input_{i}.clone()" if ir.inputs[name] == "string" else f"input_{i}" for i, name in enumerate(inputs))
+        args = ", ".join(f"input_{i}.clone()" if ir.inputs[name] == "string" else (f"input_{i}.as_str()" if ir.inputs[name] == "borrowed_string" else f"input_{i}") for i, name in enumerate(inputs))
         bind = ", ".join(f"output_{i}" for i in range(len(outputs)))
         if len(outputs) > 1:
             bind = f"({bind})"
@@ -59,6 +59,9 @@ def _witness(ir: IR) -> str:
             j = inputs.index(name)
             if ir.outputs[name] == "number":
                 lines.append(f"    assert_eq!(output_{i}.to_bits(), input_{j}.to_bits());")
+            elif ir.outputs[name] == "borrowed_string":
+                lines.append(f"    assert_eq!(output_{i}, input_{j}.as_str());")
+                lines.append(f"    assert_eq!(output_{i}.as_ptr(), input_{j}.as_ptr());")
             else:
                 lines.append(f"    assert_eq!(output_{i}, input_{j});")
     lines.extend(["}", ""])

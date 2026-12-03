@@ -71,7 +71,7 @@ def introspect_emitted_artifact(target: str, code: str) -> EmittedArtifact:
         return EmittedArtifact(target=target, function_names=function_names, function_params=params, exports=list(function_names), constants=constants)
 
     if target == "rust":
-        matches = list(re.finditer(r"^pub fn\s+([a-zA-Z_][a-zA-Z0-9_]*)\(([^)]*)\)", code, re.M))
+        matches = list(re.finditer(r"^pub fn\s+([a-zA-Z_][a-zA-Z0-9_]*)(?:<[^>]+>)?\(([^)]*)\)", code, re.M))
         names = [m.group(1) for m in matches]
         params = {
             m.group(1): [p.split(":", 1)[0].strip() for p in m.group(2).split(",") if p.strip()]

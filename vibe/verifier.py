@@ -1281,6 +1281,26 @@ def _build_result(
             critical=True,
         ))
 
+    if "borrowed_string" in (*ir.inputs.values(), *ir.outputs.values()):
+        if ir.emit_target == "rust":
+            ownership = ir.rust_ownership
+            valid = rust_support_error(ir) is None and generated_code == generate_rust(ir)
+            valid = valid and all(
+                field.source_input is not None and field.lifetime is not None
+                for field in ownership.outputs if field.ownership == "shared_borrow"
+            )
+        else:
+            valid = False
+        all_obligations.append(VerificationObligation(
+            obligation_id="rust.r03.shared_borrow_origin",
+            category="target",
+            description="Shared borrowed outputs must retain the originating input lifetime on the Rust target",
+            source_location=None,
+            status="satisfied" if valid else "violated",
+            evidence="canonical shared borrow origin preserved" if valid else "unsupported target, contract or borrow mapping",
+            critical=True,
+        ))
+
     counts = _compute_obligation_counts(all_obligations)
     critical_unknown = any(o.status == "unknown" and o.critical for o in all_obligations)
     critical_violation = any(o.status == "violated" and o.critical for o in all_obligations)
