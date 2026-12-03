@@ -101,6 +101,27 @@ on other targets. CI exercises independent lifetimes and requires rustc to
 reject an escaping local borrow. Cargo proof metadata is not a native execution
 attestation.
 
+### Vibe Native R0.4: independent native artifact verification
+
+The dependency-free Rust checker independently parses a versioned bounded identity
+projection and reconstructs the permitted implementation, including output
+order and borrow origins. It rejects malformed contracts, unsupported types,
+mismatched interfaces and noncanonical artifact bytes.
+
+```bash
+vibec native-contract vibe/examples/native_borrow_rust.vibe --out contract.txt
+vibec cargo-export vibe/examples/native_borrow_rust.vibe --out native-project
+cargo run --offline --locked --manifest-path native/verifier/Cargo.toml -- contract.txt native-project/src/lib.rs
+```
+
+The projection export uses the existing Python preservation gate and refuses
+existing files. The independent checker requires canonical LF artifact bytes,
+at most 64 fields, ASCII identifiers of at most 128 characters and files at most
+64 KiB. It never executes the artifact. It verifies correspondence to the
+supplied projection, not authenticity, full Vibe source semantics, Python bridge
+scores, or native execution. The projection remains a trusted input until a
+source-native frontend or authenticated provenance is introduced.
+
 ## Quickstart
 
 ```bash
