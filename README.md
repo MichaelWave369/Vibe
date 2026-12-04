@@ -122,7 +122,7 @@ supplied projection, not authenticity, full Vibe source semantics, Python bridge
 scores, or native execution. The projection remains a trusted input until a
 source-native frontend or authenticated provenance is introduced.
 
-### Vibe Native R0.6a: standalone Rust source compiler
+### Vibe Native R0.6a/R0.6b: standalone Rust source compiler
 
 The independent, dependency-free Rust frontend parses a deliberately strict
 canonical subset of Vibe directly into a typed identity model. Each output is
@@ -136,13 +136,17 @@ native/compiler/target/debug/vibe-native-compiler projection vibe/examples/nativ
 native/compiler/target/debug/vibe-native-compiler rust vibe/examples/native_borrow_rust.vibe
 ```
 
-Only ASCII LF source with a final newline, one alphanumeric intent name,
-exact identity goal, explicit input/output sections, lowercase field identifiers,
-four supported types and `emit rust` are accepted. One optional blank line before
-the emit directive is allowed. No comments, bridge directives, prelude,
-constraints, imports, packages, custom formatting or trailing content. Maximum
-64 fields, 128-character Rust identifiers and 64 KiB inputs/outputs. Rejections
-produce no stdout artifact. CLI emits to stdout; it does not write or execute
+R0.6b adds a bounded line lexer and position-aware diagnostics. Accepted source
+uses ASCII printable characters, LF or CRLF (final newline optional), blank
+lines, full-line comments without braces, optional spaces around field colons,
+and exactly one each of the goal, inputs and outputs declarations in any order.
+Intent names may contain underscores; fields remain lowercase ASCII identifiers
+(with optional leading underscores). Significant declarations use fixed 0/2/4
+space indentation. Duplicate sections, tabs, bare CR, inline comments, braces,
+unknown directives, prelude, package defaults and custom semantics are rejected.
+The exact identity goal, four supported field types, explicit emit rust, 64
+fields, 128-character Rust identifiers and 64 KiB input/output bounds remain.
+Rejections produce no stdout artifact. CLI emits to stdout; it does not write or execute
 files. The Python compiler remains authoritative for the full language, package
 defaults, bridge preservation scoring, calibration and proofs. The new frontend
 does not claim complete semantic equivalence, self-hosting, authenticated
