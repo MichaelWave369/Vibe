@@ -20,7 +20,7 @@ fn run() -> Result<(), String> {
         return Err("usage: vibe-native-compiler projection|rust SOURCE.vibe".into());
     }
     let bytes = read_source(Path::new(&args[1]))?;
-    let ir = parse_source(&bytes).map_err(str::to_owned)?;
+    let ir = parse_source(&bytes).map_err(|e| e.to_string())?;
     let output = if args[0].to_str() == Some("projection") { emit_projection(&ir) } else { emit_rust(&ir) };
     if output.len() > MAX_BYTES { return Err("output too large".into()); }
     io::stdout().lock().write_all(output.as_bytes()).map_err(|e| e.to_string())

@@ -43,6 +43,13 @@ def run(binary, mode, source):
                    "    owned: string\n    left: borrowed_string\n    ready: boolean\n    right: borrowed_string"),
     BORROW.replace("NativeBorrow", "HTTPIdentity"),
     IDENTITY.replace("NativeIdentity", "value2"),
+    "# ordinary comment\n\n" + BORROW.replace("  inputs:", "  inputs:  \n    # input note").replace(": borrowed_string", ":borrowed_string"),
+    IDENTITY.replace("\n", "\r\n"),
+    BORROW.rstrip(),
+    IDENTITY.replace("NativeIdentity", "Native__Identity_"),
+    IDENTITY.replace("amount", "_amount"),
+    IDENTITY.replace("  goal: \"Return inputs unchanged.\"\n", "").replace("\nemit rust", "  goal:\"Return inputs unchanged.\"\n\nemit   rust"),
+    "intent Reordered:\n  outputs:\n    x: number\n  inputs:\n    x: number\n  goal: \"Return inputs unchanged.\"\nemit rust\n",
 ])
 def test_native_source_to_artifact_parity(tmp_path, native_tools, source):
     compiler, verifier, rustc = native_tools
@@ -76,13 +83,20 @@ def test_native_source_to_artifact_parity(tmp_path, native_tools, source):
     IDENTITY.replace("Return inputs unchanged.", "Arbitrary behavior."),
     IDENTITY + "bridge:\n  epsilon_floor = 0.7\n  measurement_safe_ratio = 0.99\n",
     "domain hardware\n" + IDENTITY,
-    "# ignored by other frontends\n" + IDENTITY,
+    "# agentora { hidden }\n" + IDENTITY,
+    IDENTITY.replace("  inputs:", "  inputs:\n  inputs:"),
+    IDENTITY.replace("  inputs:", "  goal: \"Return inputs unchanged.\"\n  inputs:"),
+    IDENTITY.replace("    amount", "\tamount"),
+    IDENTITY.replace("    amount", "     amount"),
+    IDENTITY + "emit rust\n",
+    IDENTITY + "preserve:\n  stable_time_step\n",
+    IDENTITY.replace("emit rust", "emit rust # inline"),
+    IDENTITY.replace("amount", "Amount"),
+    IDENTITY.rstrip() + "\r",
     BORROW.replace("  outputs:\n    right: borrowed_string", "  outputs:\n    right: string"),
     BORROW.replace("    ready: boolean\n    left:", "    right: borrowed_string\n    left:"),
     BORROW.replace("borrowed_string", "mutable_string"),
     IDENTITY.replace("NativeIdentity", "Unsafe"),
-    IDENTITY.replace("\n", "\r\n"),
-    IDENTITY.rstrip(),
     "x" * 65537,
 ])
 def test_native_rejection_has_no_output(tmp_path, native_tools, source):
@@ -94,3 +108,13 @@ def test_native_rejection_has_no_output(tmp_path, native_tools, source):
         assert result.returncode != 0
         assert result.stdout == b""
         assert b"REJECT:" in result.stderr
+
+
+def test_source_position_in_diagnostic(tmp_path, native_tools):
+    compiler, _, _ = native_tools
+    spec = tmp_path / "invalid.vibe"
+    spec.write_bytes(("# comment\n" + IDENTITY.replace("    amount:", "     amount:")).encode("ascii"))
+    result = run(compiler, "rust", spec)
+    assert result.returncode != 0
+    assert result.stdout == b""
+    assert b"Line 5, Col 6:" in result.stderr

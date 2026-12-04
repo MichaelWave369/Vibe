@@ -1,6 +1,10 @@
 #![forbid(unsafe_code)]
-//! Independent standalone source frontend for the canonical identity subset.
+//! Independent standalone source frontend for the bounded identity subset.
 //! Does not implement packages, Python bridge scoring or general Vibe semantics.
+
+mod lexer;
+pub use lexer::Diagnostic;
+use lexer::{lex, Token};
 
 pub const MAX_BYTES: usize = 64 * 1024;
 const MAX_FIELDS: usize = 64;
@@ -64,20 +68,25 @@ fn identifier(text: &str) -> bool {
     const RESERVED: &str = "as break const continue crate else enum extern false fn for if impl in let loop match mod move mut pub ref return self Self static struct super trait true type unsafe use where while async await dyn abstract become box do final macro override priv typeof unsized virtual yield try gen union";
     let mut bytes = text.bytes();
     text.len() <= 128
-        && matches!(bytes.next(), Some(b'a'..=b'z'))
+        && matches!(bytes.next(), Some(b'a'..=b'z' | b'_'))
+        && text != "_"
         && bytes.all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
         && !RESERVED.split_whitespace().any(|word| word == text)
 }
 
 fn intent_name(text: &str) -> Result<String, &'static str> {
-    // Narrower than the Python grammar: a single ASCII alphanumeric word.
     let mut bytes = text.bytes();
     if text.len() > 128 || !matches!(bytes.next(), Some(b'a'..=b'z' | b'A'..=b'Z'))
-        || !bytes.all(|b| b.is_ascii_alphanumeric()) {
+        || !bytes.all(|b| b.is_ascii_alphanumeric() || b == b'_') {
         return Err("unsupported intent name");
     }
+    // Match Python's collapse of non-alphanumeric runs, then uppercase split.
+    let mut collapsed = String::new();
+    for ch in text.trim_end_matches('_').chars() {
+        if ch != '_' || !collapsed.ends_with('_') { collapsed.push(ch); }
+    }
     let mut name = String::new();
-    for (i, ch) in text.chars().enumerate() {
+    for (i, ch) in collapsed.chars().enumerate() {
         if i != 0 && ch.is_ascii_uppercase() { name.push('_'); }
         name.push(ch.to_ascii_lowercase());
     }
@@ -85,54 +94,79 @@ fn intent_name(text: &str) -> Result<String, &'static str> {
     Ok(name)
 }
 
-fn field(line: &str) -> Result<Field, &'static str> {
-    let (name, ty) = line.strip_prefix("    ").ok_or("field indentation")?
-        .split_once(": ").ok_or("field syntax")?;
-    if !identifier(name) { return Err("unsupported field identifier"); }
-    Ok(Field { name: name.to_owned(), kind: Kind::parse(ty)? })
+fn field(token: &Token<'_>) -> Result<Field, Diagnostic> {
+    let (name, ty) = token.text.split_once(':').ok_or_else(|| token.error("field syntax"))?;
+    let (name, ty) = (name.trim_matches(' '), ty.trim_matches(' '));
+    if !identifier(name) { return Err(token.error("unsupported field identifier")); }
+    Ok(Field { name: name.to_owned(), kind: Kind::parse(ty).map_err(|e| token.error(e))? })
 }
 
-/// Strict whole-source grammar: no ignored suffix, directives, comments,
-/// package defaults, bridge overrides, constraints or unknown sections.
-pub fn parse_source(raw: &[u8]) -> Result<Identity, &'static str> {
-    if raw.is_empty() || raw.len() > MAX_BYTES || !raw.is_ascii()
-        || raw.contains(&b'\r') || !raw.ends_with(b"\n") {
-        return Err("expected bounded ASCII LF source with final newline");
-    }
-    let source = std::str::from_utf8(raw).map_err(|_| "invalid source encoding")?;
-    let mut lines = source.strip_suffix('\n').ok_or("missing final newline")?.split('\n');
-    let name = intent_name(lines.next().and_then(|s| s.strip_prefix("intent "))
-        .and_then(|s| s.strip_suffix(':')).ok_or("intent header")?)?;
-    if lines.next() != Some("  goal: \"Return inputs unchanged.\"")
-        || lines.next() != Some("  inputs:") {
-        return Err("unsupported goal or input section");
-    }
-    let mut inputs: Vec<Field> = Vec::new();
-    loop {
-        let line = lines.next().ok_or("missing output section")?;
-        if line == "  outputs:" { break; }
-        let f = field(line)?;
-        if inputs.len() >= MAX_FIELDS || inputs.iter().any(|v| v.name == f.name) {
-            return Err("duplicate or excess input");
+/// Whole-source grammar. Formatting and nonsemantic comments are allowed,
+/// but every significant token must be consumed by a supported declaration.
+pub fn parse_source(raw: &[u8]) -> Result<Identity, Diagnostic> {
+    let tokens = lex(raw)?;
+    let mut lines = tokens.iter().peekable();
+    let eof = || Diagnostic::new(raw.iter().filter(|&&b| b == b'\n').count()+1, 1, "unexpected end of source");
+    let head = lines.next().ok_or_else(eof)?;
+    let name = head.text.strip_prefix("intent ").and_then(|s| s.strip_suffix(':'))
+        .filter(|_| head.indent == 0).ok_or_else(|| head.error("expected intent header"))?;
+    let name = intent_name(name.trim_matches(' ')).map_err(|e| head.error(e))?;
+    let mut inputs: Option<Vec<Field>> = None;
+    let mut outputs: Option<Vec<(Field, usize)>> = None;
+    let mut goal = false;
+    while let Some(token) = lines.peek() {
+        if token.indent == 0 { break; }
+        let token = lines.next().unwrap();
+        if token.indent != 2 { return Err(token.error("expected intent item indentation")); }
+        if let Some(value) = token.text.strip_prefix("goal:") {
+            if goal { return Err(token.error("duplicate goal")); }
+            if value.trim_matches(' ') != "\"Return inputs unchanged.\"" {
+                return Err(token.error("unsupported goal"));
+            }
+            goal = true;
+            continue;
         }
-        inputs.push(f);
+        let is_input = match token.text {
+            "inputs:" => true,
+            "outputs:" => false,
+            _ => return Err(token.error("unsupported intent item")),
+        };
+        if (is_input && inputs.is_some()) || (!is_input && outputs.is_some()) {
+            return Err(token.error("duplicate interface section"));
+        }
+        let mut fields: Vec<(Field, usize)> = Vec::new();
+        while let Some(next) = lines.peek() {
+            if next.indent <= 2 { break; }
+            let next = lines.next().unwrap();
+            if next.indent != 4 { return Err(next.error("expected field indentation")); }
+            let f = field(next)?;
+            if fields.len() >= MAX_FIELDS || fields.iter().any(|(v, _)| v.name == f.name) {
+                return Err(next.error("duplicate or excess field"));
+            }
+            fields.push((f, next.line));
+        }
+        if fields.is_empty() { return Err(token.error("empty interface section")); }
+        if is_input { inputs = Some(fields.into_iter().map(|(f, _)| f).collect()); }
+        else { outputs = Some(fields); }
     }
+    if !goal { return Err(head.error("missing goal")); }
+    let inputs = inputs.ok_or_else(|| head.error("missing inputs"))?;
+    let outputs = outputs.ok_or_else(|| head.error("missing outputs"))?;
+    let emit = lines.next().ok_or_else(eof)?;
+    let mut words = emit.text.split(' ').filter(|word| !word.is_empty());
+    if emit.indent != 0 || words.next() != Some("emit") || words.next() != Some("rust")
+        || words.next().is_some() {
+        return Err(emit.error("expected emit rust"));
+    }
+    if let Some(extra) = lines.next() { return Err(extra.error("unsupported trailing declaration")); }
     let mut output_origins = Vec::new();
-    loop {
-        let line = lines.next().ok_or("missing emit rust")?;
-        if line.is_empty() {
-            if lines.next() != Some("emit rust") { return Err("unsupported emit section"); }
-            break;
-        }
-        if line == "emit rust" { break; }
-        let f = field(line)?;
-        let origin = inputs.iter().position(|v| v == &f).ok_or("output has no matching typed input")?;
-        if output_origins.contains(&origin) { return Err("duplicate output"); }
+    for (f, line) in outputs {
+        let origin = inputs.iter().position(|v| v == &f)
+            .ok_or_else(|| Diagnostic::new(line, 5, "output has no matching typed input"))?;
         output_origins.push(origin);
     }
-    if lines.next().is_some() { return Err("unsupported trailing source"); }
-    if inputs.is_empty() || inputs.len() != output_origins.len() {
-        return Err("identity requires identical nonempty typed interfaces");
+    if inputs.len() != output_origins.len() {
+        return Err(head.error("identity requires identical nonempty typed interfaces"));
     }
     Ok(Identity { name, inputs, output_origins })
 }
@@ -195,15 +229,33 @@ mod tests {
             SOURCE.replace("left", "match"),
             SOURCE.replace("left", "Left"),
             SOURCE.replace("borrowed_string", "mutable_string"),
-            SOURCE.replace('\n', "\r\n"),
             format!("{SOURCE}bridge:\n  epsilon_floor = 0.99\n"),
             format!("domain hardware\n{SOURCE}"),
-            SOURCE.trim_end().to_owned(),
             "x".repeat(MAX_BYTES + 1),
         ] {
             assert!(parse_source(bad.as_bytes()).is_err(), "{bad:?}");
         }
         assert!(parse_source(&[0xff]).is_err());
+    }
+    #[test]
+    fn formatting_is_semantically_inert() {
+        let original = parse_source(SOURCE.as_bytes()).unwrap();
+        let decorated = format!("# ordinary comment\n\n{}", SOURCE.replace("  inputs:", "  inputs:   \n    # local note")
+            .replace(": borrowed_string", ":borrowed_string").replace('\n', "\r\n"));
+        assert_eq!(parse_source(decorated.as_bytes()).unwrap(), original);
+        assert_eq!(parse_source(SOURCE.trim_end().as_bytes()).unwrap(), original);
+        let reversed = "intent NativeBorrow:\n  outputs:\n    right: borrowed_string\n    left: borrowed_string\n    owned: string\n  inputs:\n    left: borrowed_string\n    owned: string\n    right: borrowed_string\n  goal:\"Return inputs unchanged.\"\nemit   rust";
+        assert_eq!(parse_source(reversed.as_bytes()).unwrap(), original);
+    }
+    #[test]
+    fn diagnostics_preserve_original_positions_and_reject_ambiguous_comments() {
+        let malformed = SOURCE.replace("    left: borrowed_string", "     left: borrowed_string");
+        let error = parse_source(malformed.as_bytes()).unwrap_err();
+        assert_eq!((error.line, error.column), (4, 6));
+        assert!(parse_source(format!("# agentora {{ hidden }}\n{SOURCE}").as_bytes()).is_err());
+        assert!(parse_source(SOURCE.replace("  outputs:", "  inputs:\n  outputs:").as_bytes()).is_err());
+        assert!(parse_source(SOURCE.replace("  inputs:", "  goal: \"Return inputs unchanged.\"\n  inputs:").as_bytes()).is_err());
+        assert!(parse_source(SOURCE.replace("    left: borrowed_string", "\tleft: borrowed_string").as_bytes()).is_err());
     }
     #[test]
     fn bounds_and_empty_interfaces() {
