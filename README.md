@@ -122,6 +122,37 @@ supplied projection, not authenticity, full Vibe source semantics, Python bridge
 scores, or native execution. The projection remains a trusted input until a
 source-native frontend or authenticated provenance is introduced.
 
+### Vibe Native R0.6a: standalone Rust source compiler
+
+The independent, dependency-free Rust frontend parses a deliberately strict
+canonical subset of Vibe directly into a typed identity model. Each output is
+bound to its input index, preserving move/copy and independent shared borrow
+lifetimes. It emits either the existing native projection or canonical Rust
+source without Python, package discovery or automatic execution.
+
+```bash
+cargo build --offline --locked --manifest-path native/compiler/Cargo.toml
+native/compiler/target/debug/vibe-native-compiler projection vibe/examples/native_borrow_rust.vibe
+native/compiler/target/debug/vibe-native-compiler rust vibe/examples/native_borrow_rust.vibe
+```
+
+Only ASCII LF source with a final newline, one alphanumeric intent name,
+exact identity goal, explicit input/output sections, lowercase field identifiers,
+four supported types and `emit rust` are accepted. One optional blank line before
+the emit directive is allowed. No comments, bridge directives, prelude,
+constraints, imports, packages, custom formatting or trailing content. Maximum
+64 fields, 128-character Rust identifiers and 64 KiB inputs/outputs. Rejections
+produce no stdout artifact. CLI emits to stdout; it does not write or execute
+files. The Python compiler remains authoritative for the full language, package
+defaults, bridge preservation scoring, calibration and proofs. The new frontend
+does not claim complete semantic equivalence, self-hosting, authenticated
+provenance, or kernel execution authority.
+
+CI compares accepted standalone inputs byte-for-byte with the Python projection
+and Cargo exporter, checks the outputs using the separately implemented Rust
+verifier and requires rustc to compile the generated library. A successful
+comparison is bounded evidence for the tested inputs, not universal proof.
+
 ## Quickstart
 
 ```bash

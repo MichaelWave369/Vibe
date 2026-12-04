@@ -21,7 +21,9 @@ jobs:
           cargo --version
       - name: Independent Rust verifier unit tests
         run: cargo test --offline --locked --manifest-path native/verifier/Cargo.toml
+      - name: Standalone Rust source compiler unit tests
+        run: cargo test --offline --locked --manifest-path native/compiler/Cargo.toml
       - name: Native Rust contract and execution
-        run: python -m pytest tests/test_rust_native.py tests/test_rust_cargo.py tests/test_rust_ownership.py tests/test_native_verifier.py -q
+        run: python -m pytest tests/test_rust_native.py tests/test_rust_cargo.py tests/test_rust_ownership.py tests/test_native_verifier.py tests/test_native_compiler.py -q
       - name: Regression suite
         run: python -m pytest -q
